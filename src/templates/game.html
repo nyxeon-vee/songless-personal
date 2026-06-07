@@ -894,9 +894,57 @@ function launchConfetti() {
 }
 
 // ── Init ───────────────────────────────────────────────────────────────────
-loadAudio().catch(err => {
+
+// Push a history entry so the back button stays on /game, not /
+history.pushState({ page: 'game' }, '', '/game');
+window.addEventListener('popstate', () => {
+  // Back button pressed — push again to prevent leaving
+  history.pushState({ page: 'game' }, '', '/game');
+});
+
+// Restore UI from server state (handles page refresh / back navigation)
+async function initFromServer() {
+  const res = await fetch('/api/game_state');
+  if (!res.ok) { window.location.href = '/'; return; }
+  const state = await res.json();
+
+  guessNumber = state.guess_number;
+  clipDuration = INTERVALS[Math.min(guessNumber, INTERVALS.length - 1)];
+  gameOver = state.solved || state.failed;
+
+  // Restore guess bars
+  // We don't know which were skips vs wrong from state alone, mark all as wrong
+  for (let i = 0; i < guessNumber; i++) markBar(i, 'used-wrong');
+  if (state.solved) markBar(guessNumber, 'solved');
+
+  // Restore UI controls
+  document.getElementById('duration-label').textContent = clipDuration;
+  document.getElementById('time-total').textContent = clipDuration.toFixed(2);
+  const skipIdx = Math.min(guessNumber, SKIP_LABELS.length - 1);
+  document.getElementById('skip-btn').textContent = SKIP_LABELS[skipIdx];
+
+  if (gameOver) {
+    document.getElementById('guess-input').disabled = true;
+    document.getElementById('submit-btn').disabled = true;
+    document.getElementById('skip-btn').disabled = true;
+    // Show result panel if round already ended
+    const panel = document.getElementById('result-panel');
+    panel.classList.add('visible');
+    const track = state.current_track;
+    document.getElementById('result-emoji').textContent = state.solved ? '🎉' : '😔';
+    document.getElementById('result-title').textContent = state.solved ? 'You got it!' : 'Better luck next time!';
+    document.getElementById('result-title').className = 'result-title ' + (state.solved ? 'win' : 'lose');
+    document.getElementById('result-track').innerHTML =
+      `<strong>${escapeHtml(track.name)}</strong><br/><span class="artist">${escapeHtml(track.artists.join(', '))}</span>`;
+    if (state.solved) launchConfetti();
+  }
+
+  await loadAudio();
+}
+
+initFromServer().catch(err => {
   setLoading(false);
-  alert('Failed to load audio: ' + err.message);
+  alert('Failed to load game: ' + err.message);
 });
 </script>
 </body>
