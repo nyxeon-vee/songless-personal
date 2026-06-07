@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Heardle – Guess!</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=DM+Sans:ital,wght@0,300;0,400;1,300&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #050d1a;
+      --surface: #0b1829;
+      --surface2: #0f2040;
+      --border: #1a3050;
+      --blue: #2563eb;
+      --blue-bright: #3b82f6;
+      --blue-glow: #60a5fa;
+      --blue-dim: #1d4ed8;
+      --text: #e8f0fe;
+      --muted: #6b8cba;
+      --green: #22c55e;
+      --red: #ef4444;
+      --yellow: #eab308;
+      --radius: 12px;
+      --font-head: 'Syne', sans-serif;
+      --font-body: 'DM Sans', sans-serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-body);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(37,99,235,0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(37,99,235,0.04) 1px, transparent 1px);
+      background-size: 48px 48px;
+      pointer-events: none;
+    }
+
+    /* ── Layout ── */
+    .container {
+      position: relative;
+      z-index: 2;
+      width: min(560px, 96vw);
+      padding: 24px 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0;
+    }
+
+    /* ── Top bar (logo + title) ── */
+    .top-bar {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 28px;
+    }
+
+    .logo-icon {
+      width: 38px; height: 38px;
+      background: linear-gradient(135deg, var(--blue), var(--blue-glow));
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 0 20px rgba(59,130,246,0.4);
+      flex-shrink: 0;
+    }
+
+    .logo-icon svg { width: 20px; height: 20px; }
+
+    .logo-text {
+      font-family: var(--font-head);
+      font-size: 1.5rem;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      background: linear-gradient(135deg, #fff 30%, var(--blue-glow));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    /* ── Guess bars ── */
+    .guess-bars {
+      width: 100%;
+      display: flex;
+      gap: 5px;
+      margin-bottom: 0;
+    }
+
+    .guess-bar {
+      flex: 1;
+      height: 6px;
+      border-radius: 3px;
+      background: var(--border);
+      transition: background 0.3s;
+    }
+
+    .guess-bar.used-wrong { background: var(--red); }
+    .guess-bar.used-skip  { background: var(--muted); }
+    .guess-bar.solved     { background: var(--green); }
+
+    /* ── Audio player section ── */
+    .player-section {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 28px 24px 24px;
+      margin-top: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+      box-shadow: 0 0 60px rgba(37,99,235,0.08), 0 16px 40px rgba(0,0,0,0.4);
+    }
+
+    .duration-label {
+      font-family: var(--font-head);
+      font-size: 0.75rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .duration-label span {
+      color: var(--blue-glow);
+      font-weight: 700;
+    }
+
+    /* ── Waveform / progress bar ── */
+    .waveform-wrap {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .waveform {
+      width: 100%;
+      height: 56px;
+      background: rgba(37,99,235,0.06);
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      position: relative;
+      overflow: hidden;
+      cursor: pointer;
+    }
+
+    /* fake waveform bars (decorative) */
+    .waveform-bars {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      padding: 6px 8px;
+    }
+
+    .waveform-bar {
+      flex-shrink: 0;
+      width: 3px;
+      border-radius: 2px;
+      background: var(--border);
+      transition: background 0.1s;
+    }
+
+    /* the playback progress fill */
+    .waveform-progress {
+      position: absolute;
+      left: 0; top: 0; bottom: 0;
+      background: linear-gradient(90deg, rgba(37,99,235,0.25), rgba(59,130,246,0.15));
+      border-right: 2px solid var(--blue-bright);
+      pointer-events: none;
+      width: 0%;
+      transition: width 0.05s linear;
+    }
+
+    .time-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ── Play button ── */
+    .play-btn {
+      width: 56px; height: 56px;
+      border-radius: 50%;
+      border: none;
+      background: linear-gradient(135deg, var(--blue), var(--blue-dim));
+      color: #fff;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 4px 20px rgba(37,99,235,0.45);
+      transition: transform 0.15s, box-shadow 0.2s;
+      flex-shrink: 0;
+    }
+
+    .play-btn:hover { transform: scale(1.07); box-shadow: 0 6px 28px rgba(37,99,235,0.6); }
+    .play-btn:active { transform: scale(0.96); }
+    .play-btn svg { width: 22px; height: 22px; }
+
+    .play-row {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      width: 100%;
+    }
+
+    /* ── Guess input + dropdown ── */
+    .guess-section {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 4px;
+    }
+
+    .search-wrap {
+      position: relative;
+    }
+
+    .search-icon {
+      position: absolute;
+      left: 14px; top: 50%;
+      transform: translateY(-50%);
+      color: var(--muted);
+      pointer-events: none;
+    }
+
+    .guess-input {
+      width: 100%;
+      padding: 13px 14px 13px 44px;
+      background: rgba(37,99,235,0.06);
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius);
+      color: var(--text);
+      font-family: var(--font-body);
+      font-size: 0.95rem;
+      outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .guess-input:focus {
+      border-color: var(--blue-bright);
+      box-shadow: 0 0 0 3px rgba(59,130,246,0.18);
+    }
+
+    .guess-input::placeholder { color: var(--muted); }
+    .guess-input:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .dropdown {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0; right: 0;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      z-index: 100;
+      max-height: 240px;
+      overflow-y: auto;
+      box-shadow: 0 12px 40px rgba(0,0,0,0.6);
+      display: none;
+    }
+
+    .dropdown.open { display: block; }
+
+    .dropdown-item {
+      padding: 11px 16px;
+      font-size: 0.9rem;
+      cursor: pointer;
+      border-bottom: 1px solid var(--border);
+      transition: background 0.12s;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .dropdown-item:last-child { border-bottom: none; }
+    .dropdown-item:hover, .dropdown-item.active { background: rgba(37,99,235,0.12); }
+
+    .dropdown-item .song { font-weight: 500; }
+    .dropdown-item .artist { font-size: 0.78rem; color: var(--muted); }
+
+    /* ── Action buttons ── */
+    .action-row {
+      width: 100%;
+      display: flex;
+      gap: 10px;
+    }
+
+    .btn {
+      flex: 1;
+      padding: 12px;
+      border: none;
+      border-radius: var(--radius);
+      font-family: var(--font-head);
+      font-weight: 700;
+      font-size: 0.9rem;
+      letter-spacing: 0.03em;
+      cursor: pointer;
+      transition: transform 0.12s, box-shadow 0.15s, opacity 0.2s;
+    }
+
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .btn-skip {
+      background: transparent;
+      border: 1.5px solid var(--border);
+      color: var(--muted);
+    }
+
+    .btn-skip:hover:not(:disabled) { border-color: var(--muted); color: var(--text); }
+
+    .btn-submit {
+      background: linear-gradient(135deg, var(--blue), var(--blue-dim));
+      color: #fff;
+      box-shadow: 0 3px 16px rgba(37,99,235,0.35);
+    }
+
+    .btn-submit:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 24px rgba(37,99,235,0.5); }
+
+    /* ── Result overlay ── */
+    .result-panel {
+      display: none;
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 28px 24px;
+      text-align: center;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      box-shadow: 0 0 60px rgba(37,99,235,0.08);
+      margin-top: 8px;
+    }
+
+    .result-panel.visible { display: flex; }
+
+    .result-emoji { font-size: 2.8rem; }
+
+    .result-title {
+      font-family: var(--font-head);
+      font-size: 1.5rem;
+      font-weight: 800;
+    }
+
+    .result-title.win { color: var(--green); }
+    .result-title.lose { color: var(--red); }
+
+    .result-track {
+      font-size: 1rem;
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .result-track .artist { color: var(--muted); font-size: 0.88rem; }
+
+    .result-actions {
+      display: flex;
+      gap: 10px;
+      width: 100%;
+      margin-top: 4px;
+    }
+
+    .btn-new-playlist {
+      background: transparent;
+      border: 1.5px solid var(--border);
+      color: var(--muted);
+    }
+
+    .btn-new-playlist:hover { border-color: var(--blue-bright); color: var(--blue-glow); }
+
+    .btn-play-again {
+      background: linear-gradient(135deg, var(--blue), var(--blue-dim));
+      color: #fff;
+      box-shadow: 0 3px 16px rgba(37,99,235,0.35);
+    }
+
+    .btn-play-again:hover { transform: translateY(-1px); box-shadow: 0 6px 24px rgba(37,99,235,0.5); }
+
+    /* ── Confetti canvas ── */
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 999;
+    }
+
+    /* ── Loading state ── */
+    .loading-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(5,13,26,0.85);
+      z-index: 500;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      backdrop-filter: blur(4px);
+    }
+
+    .loading-overlay.hidden { display: none; }
+
+    .spinner-lg {
+      width: 44px; height: 44px;
+      border: 3px solid rgba(37,99,235,0.2);
+      border-top-color: var(--blue-bright);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .loading-text {
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    /* scrollbar */
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: var(--surface); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  </style>
+</head>
+<body>
+
+<canvas id="confetti-canvas"></canvas>
+
+<div class="loading-overlay" id="loading-overlay">
+  <div class="spinner-lg"></div>
+  <p class="loading-text" id="loading-text">Loading audio…</p>
+</div>
+
+<div class="container">
+  <!-- Logo bar -->
+  <div class="top-bar">
+    <div class="logo-icon">
+      <svg viewBox="0 0 34 34" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect x="2" y="12" width="4" height="10" rx="2" fill="white"/>
+        <rect x="9" y="6" width="4" height="22" rx="2" fill="white"/>
+        <rect x="16" y="2" width="4" height="30" rx="2" fill="white"/>
+        <rect x="23" y="8" width="4" height="18" rx="2" fill="white"/>
+        <rect x="30" y="14" width="4" height="6" rx="2" fill="white"/>
+      </svg>
+    </div>
+    <span class="logo-text">Heardle</span>
+  </div>
+
+  <!-- Guess progress bars -->
+  <div class="guess-bars" id="guess-bars">
+    <div class="guess-bar" id="bar-0"></div>
+    <div class="guess-bar" id="bar-1"></div>
+    <div class="guess-bar" id="bar-2"></div>
+    <div class="guess-bar" id="bar-3"></div>
+    <div class="guess-bar" id="bar-4"></div>
+    <div class="guess-bar" id="bar-5"></div>
+  </div>
+
+  <!-- Player -->
+  <div class="player-section">
+    <p class="duration-label">Playing first <span id="duration-label">0.1</span>s</p>
+
+    <div class="waveform-wrap">
+      <div class="waveform" id="waveform">
+        <div class="waveform-bars" id="waveform-bars"></div>
+        <div class="waveform-progress" id="waveform-progress"></div>
+      </div>
+      <div class="time-row">
+        <span id="time-current">0.00</span>
+        <span id="time-total">0.00</span>
+      </div>
+    </div>
+
+    <div class="play-row">
+      <button class="play-btn" id="play-btn" onclick="togglePlay()">
+        <svg id="play-icon" viewBox="0 0 24 24" fill="white">
+          <polygon points="5,3 19,12 5,21"/>
+        </svg>
+      </button>
+      <div style="flex:1; font-size:0.82rem; color: var(--muted); line-height:1.5">
+        Press play to hear a snippet.<br/>
+        Use the search bar below to guess.
+      </div>
+    </div>
+
+    <!-- Guess input -->
+    <div class="guess-section">
+      <div class="search-wrap">
+        <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none"
+             stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>
+        <input
+          class="guess-input"
+          id="guess-input"
+          type="text"
+          placeholder="Search for a song or artist…"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <div class="dropdown" id="dropdown"></div>
+      </div>
+
+      <div class="action-row">
+        <button class="btn btn-skip" id="skip-btn" onclick="skipGuess()">Skip (+0.5s)</button>
+        <button class="btn btn-submit" id="submit-btn" onclick="submitGuess()" disabled>Submit Guess</button>
+      </div>
+    </div>
+  </div><!-- /player-section -->
+
+  <!-- Result panel (hidden until round ends) -->
+  <div class="result-panel" id="result-panel">
+    <div class="result-emoji" id="result-emoji">🎉</div>
+    <div class="result-title" id="result-title">You got it!</div>
+    <div class="result-track" id="result-track"></div>
+    <div class="result-actions">
+      <button class="btn btn-new-playlist" onclick="newPlaylist()">New Playlist</button>
+      <button class="btn btn-play-again" onclick="playAgain()">Play Again</button>
+    </div>
+  </div>
+</div><!-- /container -->
+
+<script>
+// ── State ─────────────────────────────────────────────────────────────────
+const INTERVALS = [0.1, 0.5, 2.0, 4.0, 8.0, 16.0];
+const SKIP_LABELS = ['Skip (+0.5s)', 'Skip (+2s)', 'Skip (+4s)', 'Skip (+8s)', 'Skip (+16s)', 'Skip'];
+
+let guessNumber = 0;        // 0-based
+let selectedTrackId = null;
+let selectedTrackDisplay = null;
+let gameOver = false;
+
+// ── Audio ─────────────────────────────────────────────────────────────────
+let audio = null;
+let clipDuration = INTERVALS[0];   // allowed play duration in seconds
+let rafId = null;
+let isPlaying = false;
+
+// Build waveform bars (decorative)
+(function buildWaveform() {
+  const container = document.getElementById('waveform-bars');
+  const count = 80;
+  for (let i = 0; i < count; i++) {
+    const bar = document.createElement('div');
+    bar.className = 'waveform-bar';
+    // random heights for visual effect
+    const h = 12 + Math.random() * 70;
+    bar.style.height = h + '%';
+    container.appendChild(bar);
+  }
+})();
+
+function setLoading(visible, text = 'Loading audio…') {
+  const ov = document.getElementById('loading-overlay');
+  document.getElementById('loading-text').textContent = text;
+  ov.classList.toggle('hidden', !visible);
+}
+
+async function loadAudio() {
+  setLoading(true, 'Fetching audio from YouTube…');
+  if (audio) { audio.pause(); audio = null; }
+  isPlaying = false;
+  updatePlayIcon();
+
+  audio = new Audio('/api/audio?t=' + Date.now());  // cache-bust per round
+  audio.preload = 'auto';
+
+  await new Promise((resolve, reject) => {
+    audio.oncanplaythrough = resolve;
+    audio.onerror = () => reject(new Error('Audio failed to load'));
+    setTimeout(() => reject(new Error('Audio timeout')), 60000);
+  });
+
+  const total = Math.min(audio.duration || clipDuration, 16);
+  document.getElementById('time-total').textContent = total.toFixed(2);
+  setLoading(false);
+}
+
+function togglePlay() {
+  if (!audio) return;
+  if (isPlaying) {
+    pauseAudio();
+  } else {
+    playAudio();
+  }
+}
+
+function playAudio() {
+  if (!audio || gameOver) return;
+  audio.currentTime = 0;
+  audio.play();
+  isPlaying = true;
+  updatePlayIcon();
+  animateProgress();
+}
+
+function pauseAudio() {
+  if (!audio) return;
+  audio.pause();
+  isPlaying = false;
+  updatePlayIcon();
+  cancelAnimationFrame(rafId);
+}
+
+function animateProgress() {
+  cancelAnimationFrame(rafId);
+  function frame() {
+    if (!audio) return;
+    const cur = audio.currentTime;
+    const pct = Math.min((cur / clipDuration) * 100, 100);
+    document.getElementById('waveform-progress').style.width = pct + '%';
+    document.getElementById('time-current').textContent = cur.toFixed(2);
+
+    if (cur >= clipDuration) {
+      audio.pause();
+      audio.currentTime = 0;
+      isPlaying = false;
+      updatePlayIcon();
+      document.getElementById('waveform-progress').style.width = '0%';
+      document.getElementById('time-current').textContent = '0.00';
+      return;
+    }
+    if (isPlaying) rafId = requestAnimationFrame(frame);
+  }
+  rafId = requestAnimationFrame(frame);
+}
+
+function updatePlayIcon() {
+  const icon = document.getElementById('play-icon');
+  if (isPlaying) {
+    icon.innerHTML = '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>';
+  } else {
+    icon.innerHTML = '<polygon points="5,3 19,12 5,21"/>';
+  }
+}
+
+// ── Search / Dropdown ──────────────────────────────────────────────────────
+let searchTimeout = null;
+
+document.getElementById('guess-input').addEventListener('input', function() {
+  clearTimeout(searchTimeout);
+  const q = this.value.trim();
+  selectedTrackId = null;
+  selectedTrackDisplay = null;
+  document.getElementById('submit-btn').disabled = true;
+
+  if (!q) { closeDropdown(); return; }
+  searchTimeout = setTimeout(() => doSearch(q), 120);
+});
+
+document.getElementById('guess-input').addEventListener('keydown', function(e) {
+  const items = document.querySelectorAll('.dropdown-item');
+  const active = document.querySelector('.dropdown-item.active');
+  let idx = Array.from(items).indexOf(active);
+
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    idx = (idx + 1) % items.length;
+    items.forEach(i => i.classList.remove('active'));
+    items[idx]?.classList.add('active');
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    idx = (idx - 1 + items.length) % items.length;
+    items.forEach(i => i.classList.remove('active'));
+    items[idx]?.classList.add('active');
+  } else if (e.key === 'Enter') {
+    if (active) selectTrack(active.dataset.id, active.dataset.display);
+    else if (selectedTrackId) submitGuess();
+  } else if (e.key === 'Escape') {
+    closeDropdown();
+  }
+});
+
+document.addEventListener('click', function(e) {
+  if (!e.target.closest('.search-wrap')) closeDropdown();
+});
+
+async function doSearch(q) {
+  const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+  const tracks = await res.json();
+  renderDropdown(tracks);
+}
+
+function renderDropdown(tracks) {
+  const dd = document.getElementById('dropdown');
+  if (!tracks.length) { dd.classList.remove('open'); return; }
+
+  dd.innerHTML = tracks.map(t => `
+    <div class="dropdown-item" data-id="${t.id}" data-display="${escapeHtml(t.display)}"
+         onclick="selectTrack('${t.id}', '${escapeHtml(t.display)}')">
+      <span class="song">${highlightQuery(t.name)}</span>
+      <span class="artist">${highlightQuery(t.artists.join(', '))}</span>
+    </div>
+  `).join('');
+  dd.classList.add('open');
+}
+
+function highlightQuery(text) {
+  const q = document.getElementById('guess-input').value.trim();
+  if (!q) return escapeHtml(text);
+  const re = new RegExp(`(${q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+  return escapeHtml(text).replace(re, '<mark style="background:rgba(59,130,246,0.35);color:#fff;border-radius:2px">$1</mark>');
+}
+
+function selectTrack(id, display) {
+  selectedTrackId = id;
+  selectedTrackDisplay = display;
+  document.getElementById('guess-input').value = display;
+  document.getElementById('submit-btn').disabled = false;
+  closeDropdown();
+}
+
+function closeDropdown() {
+  document.getElementById('dropdown').classList.remove('open');
+}
+
+function escapeHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+// ── Guess logic ────────────────────────────────────────────────────────────
+async function submitGuess() {
+  if (!selectedTrackId || gameOver) return;
+  const res = await fetch('/api/guess', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ track_id: selectedTrackId }),
+  });
+  const data = await res.json();
+  handleGuessResult(data);
+}
+
+async function skipGuess() {
+  if (gameOver) return;
+  const res = await fetch('/api/guess', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ skip: true, track_id: '' }),
+  });
+  const data = await res.json();
+
+  // Mark current bar as skipped
+  markBar(guessNumber, 'used-skip');
+  handleGuessResult(data);
+}
+
+function handleGuessResult(data) {
+  if (data.result === 'correct') {
+    markBar(guessNumber, 'solved');
+    endRound(true, data.correct_track);
+  } else if (data.result === 'failed') {
+    markBar(guessNumber, 'used-wrong');
+    endRound(false, data.correct_track);
+  } else if (data.result === 'wrong') {
+    markBar(guessNumber, 'used-wrong');
+    guessNumber = data.guess_number;
+    clipDuration = INTERVALS[guessNumber];
+    document.getElementById('duration-label').textContent = clipDuration;
+    document.getElementById('time-total').textContent = clipDuration.toFixed(2);
+
+    // Update skip label
+    const skipIdx = Math.min(guessNumber, SKIP_LABELS.length - 1);
+    document.getElementById('skip-btn').textContent = SKIP_LABELS[skipIdx];
+
+    // Clear input
+    document.getElementById('guess-input').value = '';
+    selectedTrackId = null;
+    selectedTrackDisplay = null;
+    document.getElementById('submit-btn').disabled = true;
+  }
+}
+
+function markBar(index, cls) {
+  const bar = document.getElementById(`bar-${index}`);
+  if (bar) bar.classList.add(cls);
+}
+
+function endRound(won, track) {
+  gameOver = true;
+  pauseAudio();
+
+  // Show result
+  const panel = document.getElementById('result-panel');
+  panel.classList.add('visible');
+
+  document.getElementById('result-emoji').textContent = won ? '🎉' : '😔';
+  document.getElementById('result-title').textContent = won ? 'You got it!' : 'Better luck next time!';
+  document.getElementById('result-title').className = 'result-title ' + (won ? 'win' : 'lose');
+  document.getElementById('result-track').innerHTML =
+    `<strong>${escapeHtml(track.name)}</strong><br/><span class="artist">${escapeHtml(track.artists.join(', '))}</span>`;
+
+  // Disable inputs
+  document.getElementById('guess-input').disabled = true;
+  document.getElementById('submit-btn').disabled = true;
+  document.getElementById('skip-btn').disabled = true;
+
+  if (won) launchConfetti();
+}
+
+// ── Navigation ─────────────────────────────────────────────────────────────
+async function playAgain() {
+  await fetch('/api/next_round', { method: 'POST' });
+  resetUI();
+  await loadAudio();
+}
+
+function newPlaylist() {
+  window.location.href = '/';
+}
+
+function resetUI() {
+  gameOver = false;
+  guessNumber = 0;
+  selectedTrackId = null;
+  clipDuration = INTERVALS[0];
+
+  document.getElementById('guess-input').disabled = false;
+  document.getElementById('guess-input').value = '';
+  document.getElementById('submit-btn').disabled = true;
+  document.getElementById('skip-btn').disabled = false;
+  document.getElementById('skip-btn').textContent = SKIP_LABELS[0];
+  document.getElementById('duration-label').textContent = '0.1';
+  document.getElementById('time-total').textContent = '0.10';
+  document.getElementById('time-current').textContent = '0.00';
+  document.getElementById('waveform-progress').style.width = '0%';
+
+  document.getElementById('result-panel').classList.remove('visible');
+
+  for (let i = 0; i < 6; i++) {
+    const bar = document.getElementById(`bar-${i}`);
+    bar.className = 'guess-bar';
+  }
+}
+
+// ── Confetti ───────────────────────────────────────────────────────────────
+function launchConfetti() {
+  const canvas = document.getElementById('confetti-canvas');
+  const ctx = canvas.getContext('2d');
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+
+  const pieces = Array.from({ length: 140 }, () => ({
+    x: Math.random() * canvas.width,
+    y: -20 - Math.random() * 200,
+    r: 5 + Math.random() * 7,
+    color: ['#3b82f6','#60a5fa','#93c5fd','#22c55e','#facc15','#f472b6'][Math.floor(Math.random()*6)],
+    vx: (Math.random() - 0.5) * 3,
+    vy: 3 + Math.random() * 4,
+    angle: Math.random() * Math.PI * 2,
+    spin: (Math.random() - 0.5) * 0.2,
+  }));
+
+  let frame = 0;
+  function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    pieces.forEach(p => {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.angle);
+      ctx.fillStyle = p.color;
+      ctx.globalAlpha = Math.max(0, 1 - frame / 160);
+      ctx.fillRect(-p.r/2, -p.r/2, p.r, p.r * 0.6);
+      ctx.restore();
+      p.x += p.vx; p.y += p.vy; p.angle += p.spin; p.vy += 0.05;
+    });
+    frame++;
+    if (frame < 180) requestAnimationFrame(draw);
+    else ctx.clearRect(0, 0, canvas.width, canvas.height);
+  }
+  draw();
+}
+
+// ── Init ───────────────────────────────────────────────────────────────────
+loadAudio().catch(err => {
+  setLoading(false);
+  alert('Failed to load audio: ' + err.message);
+});
+</script>
+</body>
+</html>
