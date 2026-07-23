@@ -367,19 +367,13 @@ def audio() -> Response:
     return send_file(clip_path, mimetype="audio/mpeg")
 
 
-@app.route("/api/search")
+@app.route("/api/search", methods=["GET"])
 def search() -> tuple[Response, int]:
     """Return playlist tracks whose display name matches the query."""
     state = _load_game()
     if state is None:
         return jsonify({"error": "No active game."}), 404
-
-    query = request.args.get("q", "").strip().lower()
-    if not query:
-        return jsonify([]), 200
-
-    results = [t for t in state.playlist if query in t["display"].lower()]
-    return jsonify(results[:20]), 200
+    return jsonify(state.playlist), 200
 
 
 @app.route("/api/guess", methods=["POST"])
